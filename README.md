@@ -14,7 +14,8 @@ The whole design follows one assumption: **anything can be delivered twice, and 
 - **6 containers, one command:** `docker compose up --build` starts the API, 2 workers, PostgreSQL, Redis and Kafka.
 - **No lost jobs on a crash:** the job row and its Kafka event commit together (transactional outbox); crashed workers' jobs are reclaimed through lease expiry and missing heartbeats.
 - **Exactly one executor per claim:** an atomic `QUEUED -> RUNNING` compare-and-swap in SQL. In an 8-thread claim race, exactly 1 worker wins.
-- **Fast cancellation:** cancelling a 120-second job takes about 1.8 seconds.
+- **Cooperative cancellation:** the owning worker checks for cancel requests every 2 seconds. In one manual run, a
+  120-second job stopped about 1.8 seconds after the request.
 - **160 automated tests:** 113 unit tests plus 47 Testcontainers integration tests against real PostgreSQL, Kafka and Redis.
 - **CI on every push:** GitHub Actions compiles, runs the unit and integration tests, packages the jar and builds the Docker image.
 
@@ -150,7 +151,6 @@ stateDiagram-v2
     RUNNING --> TIMED_OUT : deadline passed, or lease lapsed
 
     RETRYING --> QUEUED : backoff elapsed, re-announced
-    RETRYING --> DEAD_LETTERED : budget exhausted
     RETRYING --> CANCELLED : cancelled while waiting
 
     CANCEL_REQUESTED --> CANCELLED : handler stopped cooperatively
@@ -168,9 +168,16 @@ stateDiagram-v2
 `COMPLETED`, `FAILED`, `CANCELLED` and `DEAD_LETTERED` are terminal and have **no** outgoing transitions. That is what
 makes a duplicate Kafka message harmless: a terminal job matches no claim statement.
 
-The rules live in exactly one place — [`JobStateMachine`](src/main/java/com/taskforge/service/JobStateMachine.java) —
-and the same edges are enforced independently by the `WHERE` clauses in
-[`JobRepository`](src/main/java/com/taskforge/repository/JobRepository.java).
+Every transition is a conditional `UPDATE ... WHERE status IN (...)` in
+[`JobRepository`](src/main/java/com/taskforge/repository/JobRepository.java). The `WHERE` clause names the states a
+transition may start from, so an illegal or stale transition updates zero rows. Those clauses are what enforce the
+lifecycle at runtime. Because cancellation is cooperative, a job in `CANCEL_REQUESTED` can still end in any of the ways
+a `RUNNING` job can.
+
+[`JobStateMachine`](src/main/java/com/taskforge/service/JobStateMachine.java) writes the rules down as a table and has
+unit tests, but production code does not call it, and nothing checks it against the SQL. It differs from the SQL in two
+places: the SQL lets a worker move a job straight from `RUNNING` to `CANCELLED` (`markCancelledByWorker`), and the table
+allows `RETRYING → DEAD_LETTERED`, which no statement performs. See [`HANDOFF.md`](HANDOFF.md) §3.
 
 ---
 
@@ -260,17 +267,20 @@ The API cannot interrupt a thread in another container, so it writes `CANCEL_REQ
 worker's `CancellationPoller` turns that into a real interrupt. **This is best-effort:** a handler that ignores the
 signal will run to completion, and the job will only leave `CANCEL_REQUESTED` when it does.
 
-Verified live: a 120-second sleep cancelled in about 1.8 seconds.
+In one manual run against the Docker Compose stack, a 120-second sleep stopped about 1.8 seconds after the cancel
+request. That is a single observation, not a benchmark; the delay depends on the 2-second poll interval
+(`taskforge.worker.cancellation-poll-interval`) and on how often the handler checks the flag.
 
 ---
 
 ## Running locally
 
-Requirements: **Docker** and **Docker Compose**. Nothing else — the image builds the code.
+Requirements: **Docker** and **Docker Compose**. Nothing else — the image builds the code. Ports 5432, 6379, 8080, 8081
+and 8082 must be free.
 
 ```bash
-git clone <repository-url>
-cd taskforge
+git clone https://github.com/AddysEdge/Task_forge.git
+cd Task_forge
 docker compose up --build
 ```
 

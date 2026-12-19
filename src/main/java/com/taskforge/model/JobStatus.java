@@ -3,9 +3,10 @@ package com.taskforge.model;
 import java.util.Set;
 
 /**
- * Lifecycle states of a job. Transitions between them are owned exclusively by
- * {@link com.taskforge.service.JobStateMachine}; no other component may decide
- * that a given transition is legal.
+ * Lifecycle states of a job. At runtime, transitions between them are enforced by the
+ * {@code WHERE} clauses of the conditional updates in
+ * {@link com.taskforge.repository.JobRepository}. {@link com.taskforge.service.JobStateMachine}
+ * documents a transition table but is not called by production code.
  */
 public enum JobStatus {
 

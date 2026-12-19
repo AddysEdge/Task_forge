@@ -20,12 +20,14 @@ import static com.taskforge.model.JobStatus.RUNNING;
 import static com.taskforge.model.JobStatus.TIMED_OUT;
 
 /**
- * The single authority on which job state transitions are legal.
+ * A readable, unit-tested table of the job lifecycle.
  *
- * <p>Nothing else in the codebase is allowed to decide that a status change is acceptable.
- * The SQL statements in {@link com.taskforge.repository.JobRepository} enforce these same
- * edges in their {@code WHERE} clauses; this class is what makes the rules readable,
- * testable, and impossible to drift apart from silently.
+ * <p>Production code does not call this class. At runtime, transitions are enforced by the
+ * {@code WHERE} clauses of the conditional updates in
+ * {@link com.taskforge.repository.JobRepository}, and nothing checks this table against them.
+ * They currently differ in two edges: the SQL also allows {@code RUNNING -> CANCELLED}
+ * ({@code markCancelledByWorker}), and this table allows {@code RETRYING -> DEAD_LETTERED},
+ * which no statement performs. Reconcile the two before relying on this class.
  */
 @Component
 public class JobStateMachine {

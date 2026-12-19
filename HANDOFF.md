@@ -1,13 +1,28 @@
 # TaskForge — Handoff Report
 
-**Status:** Dismantled / archived
-**Date:** 2026-08-12
-**Final build:** `./mvnw clean verify` — BUILD SUCCESS, 113 unit + 47 integration tests passing
-**Runtime state:** all containers, volumes and networks destroyed; no processes remain
+**Status:** Feature development paused; maintained for dependency and documentation updates
+**Originally written:** 2026-08-12, when the project was archived · **Last updated:** 2026-12-19
+**Build:** `./mvnw clean verify` — BUILD SUCCESS, 113 unit + 47 integration tests passing (re-run 2026-12-19 after the
+Spring Boot 4.1.4 upgrade)
+**Runtime state at archive time:** all containers, volumes and networks destroyed; no processes remain
 
 This document is written for someone who was not involved in building TaskForge and may need to
 resume, evaluate, or salvage it. It records what genuinely works, what does not, and what was left
 unfinished — including the parts that are weaker than the README implies.
+
+### Updates since the original report
+
+- **October 2026:** the CI workflow was committed and passes (§3).
+- **December 2026:** Spring Boot 3.3.5 → 4.1.4, because no 3.x line still has open-source support. Java stays on 21.
+  The Kafka client's lz4-java and snappy-java dependencies are pinned to patched versions. All 160 tests pass.
+- **December 2026:** CI runs with a read-only `GITHUB_TOKEN`, and the separate `./mvnw test` step was dropped because
+  `./mvnw verify` runs the same unit tests.
+- **December 2026:** the README and javadocs no longer call `JobStateMachine` the authority on transitions. They
+  describe the SQL guards and list the two edges where the table and the SQL differ. The code is unchanged, so the
+  gap in §3 still stands.
+- **December 2026:** a fresh clone built and ran with `docker compose up --build` (scorecard item 26).
+
+The sections below are the original findings. Where something has changed since, it is marked as an update.
 
 ---
 
@@ -20,7 +35,7 @@ processes. PostgreSQL is the single source of truth; Redis is an expendable cach
 The whole design follows from one assumption: **any message can be delivered twice, and any process
 can die at any moment.**
 
-Java 21 · Spring Boot 3.3.5 · PostgreSQL 16 · Kafka 3.8 (KRaft) · Redis 7 · Flyway · Docker Compose ·
+Java 21 · Spring Boot 4.1.4 (3.3.5 when this report was written) · PostgreSQL 16 · Kafka 3.8 (KRaft) · Redis 7 · Flyway · Docker Compose ·
 Testcontainers · GitHub Actions.
 
 Scale: 63 main source files, 18 test files, 2 migrations.
@@ -73,10 +88,21 @@ because they were written to agree. Nothing prevents drift.
 *Fix:* have `JobLifecycleService` consult it before each transition as a defensive assertion, or
 delete it and document "the SQL is the state machine." **Effort: 1–2 h.**
 
+**Update (December 2026):** the two definitions have already drifted. The SQL lets a worker move a job from `RUNNING`
+straight to `CANCELLED` (`markCancelledByWorker` accepts `RUNNING` or `CANCEL_REQUESTED`), which the table forbids,
+and the table allows `RETRYING → DEAD_LETTERED`, which no SQL statement performs. Wiring the table in as-is would
+therefore reject a transition the SQL allows. The README and javadocs now describe the SQL as the runtime authority;
+the table and the code are unchanged.
+
 ### ✅ RESOLVED (October 2026) — CI workflow committed and passing
 
 > The workflow scope was granted, `.github/workflows/ci.yml` was committed, and the first run passed every step
 > (compile, unit tests, Testcontainers integration tests, package, Docker image build). The original note follows.
+>
+> **Current pipeline (December 2026):** read-only `GITHUB_TOKEN` (`permissions: contents: read`), compile,
+> `./mvnw verify` (unit tests, Testcontainers integration tests and packaging), test-report upload on failure, and a
+> separate Docker image build. The separate `./mvnw test` step listed below was removed because `verify` runs the
+> same unit tests.
 
 #### Original note: CI has never executed, and the workflow file is not in this repository
 
@@ -156,7 +182,7 @@ is unknown.
 
 ## 4. Definition-of-done scorecard
 
-**24 of 26 verified.**
+**26 of 26 verified** (24 at the original handoff; item 25 in October 2026, item 26 in December 2026).
 
 | # | Item | Status |
 |---|---|---|
@@ -169,7 +195,7 @@ is unknown.
 | 20–22 | PostgreSQL authoritative; cache invalidates; Kafka failure does not strand jobs | ✅ |
 | 23–24 | `./mvnw clean test` and `./mvnw clean package` pass | ✅ |
 | 25 | **GitHub Actions runs the test suite** | ✅ passing (first green run October 2026; see §3) |
-| 26 | README works from a clean checkout | ⚠️ unverifiable until cloned |
+| 26 | README works from a clean checkout | ✅ fresh clone built and ran with `docker compose up --build`; jobs completed, retried and were cancelled (December 2026) |
 
 ---
 
@@ -200,6 +226,7 @@ environment. Symptom: *"Could not find a valid Docker environment"* despite Dock
 Requires only Docker and Docker Compose — the image builds the code.
 
 ```bash
+git clone https://github.com/AddysEdge/Task_forge.git && cd Task_forge
 docker compose up --build          # API + 2 workers + Postgres + Redis + Kafka
 docker compose ps                  # expect 6 healthy
 curl -s http://localhost:8080/actuator/health
@@ -259,7 +286,7 @@ In the order that makes the system make sense:
 | # | Task | Effort |
 |---|---|---|
 | 1 | ~~Push and confirm the CI workflow runs green~~ (done, October 2026) | 15 min |
-| 2 | Wire `JobStateMachine` into `JobLifecycleService` | 1–2 h |
+| 2 | Reconcile `JobStateMachine` with the SQL (two edges differ, see §3), then wire it in or delete it | 1–2 h |
 | 3 | Remove or genuinely enforce the dead `limits` config | 1 h |
 | 4 | Delete the five unused methods | 30 min |
 | 5 | Integration test for lease loss mid-execution | 2 h |
