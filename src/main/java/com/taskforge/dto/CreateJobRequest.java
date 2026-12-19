@@ -1,6 +1,6 @@
 package com.taskforge.dto;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.taskforge.model.JobType;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;

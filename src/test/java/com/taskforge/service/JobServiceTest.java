@@ -1,6 +1,6 @@
 package com.taskforge.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.taskforge.cache.JobCache;
 import com.taskforge.dto.CreateJobRequest;
 import com.taskforge.dto.JobResponse;

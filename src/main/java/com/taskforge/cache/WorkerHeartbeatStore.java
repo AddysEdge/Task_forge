@@ -1,7 +1,7 @@
 package com.taskforge.cache;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.taskforge.model.WorkerHeartbeat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,7 +43,7 @@ public class WorkerHeartbeatStore {
     public void publish(WorkerHeartbeat heartbeat, Duration ttl) {
         try {
             redis.opsForValue().set(key(heartbeat.workerId()), objectMapper.writeValueAsString(heartbeat), ttl);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.warn("Could not serialise heartbeat for workerId={}: {}", heartbeat.workerId(), e.getMessage());
         } catch (DataAccessException e) {
             log.warn("Redis unavailable while publishing heartbeat for workerId={}: {}",
@@ -81,7 +81,7 @@ public class WorkerHeartbeatStore {
         try {
             String raw = redis.opsForValue().get(key(workerId));
             return raw == null ? Optional.empty() : Optional.of(objectMapper.readValue(raw, WorkerHeartbeat.class));
-        } catch (JsonProcessingException | DataAccessException e) {
+        } catch (JacksonException | DataAccessException e) {
             log.warn("Could not read heartbeat for workerId={}: {}", workerId, e.getMessage());
             return Optional.empty();
         }
@@ -97,7 +97,7 @@ public class WorkerHeartbeatStore {
                     workers.add(objectMapper.readValue(raw, WorkerHeartbeat.class));
                 }
             }
-        } catch (JsonProcessingException | DataAccessException e) {
+        } catch (JacksonException | DataAccessException e) {
             log.warn("Could not list worker heartbeats: {}", e.getMessage());
         }
         return workers;

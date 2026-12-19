@@ -1,6 +1,6 @@
 package com.taskforge.execution;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Outcome of a single execution attempt.

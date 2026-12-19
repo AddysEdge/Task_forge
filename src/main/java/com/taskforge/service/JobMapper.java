@@ -1,8 +1,8 @@
 package com.taskforge.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.taskforge.dto.JobResponse;
 import com.taskforge.entity.JobEntity;
 import org.slf4j.Logger;
@@ -50,7 +50,7 @@ public class JobMapper {
         }
         try {
             return objectMapper.readTree(raw);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             // The column is jsonb, so this should be unreachable; surface it loudly rather
             // than failing the whole request over one unreadable field.
             log.error("jobId={} has unparseable {} JSON in the database: {}", jobId, field, e.getMessage());

@@ -1,6 +1,6 @@
 package com.taskforge.execution.handler;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.taskforge.exception.PayloadValidationException;
 import com.taskforge.execution.JobExecutionContext;
 import com.taskforge.execution.JobExecutionResult;

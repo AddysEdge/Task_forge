@@ -1,6 +1,6 @@
 package com.taskforge.validation;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.taskforge.exception.PayloadValidationException;
 
 /**

@@ -1,7 +1,7 @@
 package com.taskforge.cache;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.taskforge.config.TaskForgeProperties;
 import com.taskforge.dto.JobResponse;
 import org.slf4j.Logger;
@@ -59,7 +59,7 @@ public class JobCache {
                 return Optional.empty();
             }
             return Optional.of(objectMapper.readValue(raw, JobResponse.class));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             // A cached entry we can no longer parse (e.g. after a DTO change) is not fatal:
             // drop it and fall back to the database.
             log.warn("Discarding unreadable cache entry for jobId={}: {}", jobId, e.getMessage());
@@ -80,7 +80,7 @@ public class JobCache {
                     key(job.id()),
                     objectMapper.writeValueAsString(job),
                     properties.getCache().getJobTtl());
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.warn("Could not serialise jobId={} for caching: {}", job.id(), e.getMessage());
         } catch (DataAccessException e) {
             log.warn("Redis unavailable for jobId={} write: {}", job.id(), e.getMessage());
