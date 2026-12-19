@@ -1,8 +1,8 @@
 package com.taskforge.validation;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.taskforge.config.TaskForgeProperties;
 import com.taskforge.exception.PayloadValidationException;
 import com.taskforge.execution.JobHandlerRegistry;
@@ -43,7 +43,7 @@ public class JobPayloadValidator {
         String serialized;
         try {
             serialized = objectMapper.writeValueAsString(payload);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new PayloadValidationException("payload could not be serialised: " + e.getOriginalMessage());
         }
 

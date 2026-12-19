@@ -1,6 +1,6 @@
 package com.taskforge.validation;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.taskforge.config.TaskForgeProperties;
 import com.taskforge.exception.PayloadValidationException;
 import com.taskforge.execution.JobHandlerRegistry;

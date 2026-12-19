@@ -1,8 +1,8 @@
 package com.taskforge.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.taskforge.cache.JobCache;
 import com.taskforge.config.TaskForgeProperties;
 import com.taskforge.entity.JobEntity;
@@ -240,7 +240,7 @@ public class JobLifecycleService {
         }
         try {
             return objectMapper.writeValueAsString(result);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("jobId={} produced an unserialisable result; storing null: {}", jobId, e.getMessage());
             return null;
         }

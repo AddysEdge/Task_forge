@@ -1,7 +1,7 @@
 package com.taskforge.outbox;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.taskforge.entity.OutboxEventEntity;
 import com.taskforge.kafka.JobEvent;
 import com.taskforge.repository.OutboxEventRepository;
@@ -31,7 +31,7 @@ public class OutboxWriter {
         String payload;
         try {
             payload = objectMapper.writeValueAsString(event);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             // Would mean a broken event record; failing the transaction is correct here.
             throw new IllegalStateException("Could not serialise job event for the outbox", e);
         }

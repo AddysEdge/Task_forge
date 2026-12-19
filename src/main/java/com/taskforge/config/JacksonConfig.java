@@ -1,7 +1,7 @@
 package com.taskforge.config;
 
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import org.springframework.boot.autoconfigure.jackson.Jackson2ObjectMapperBuilderCustomizer;
+import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer;
+import tools.jackson.databind.DeserializationFeature;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -17,7 +17,7 @@ public class JacksonConfig {
      * {@link com.taskforge.kafka.JobEvent}.
      */
     @Bean
-    public Jackson2ObjectMapperBuilderCustomizer strictDeserialization() {
-        return builder -> builder.featuresToEnable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+    public JsonMapperBuilderCustomizer strictDeserialization() {
+        return builder -> builder.enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
     }
 }

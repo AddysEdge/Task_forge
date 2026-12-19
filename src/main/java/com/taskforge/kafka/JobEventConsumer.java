@@ -1,6 +1,6 @@
 package com.taskforge.kafka;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.taskforge.worker.JobExecutionService;
 import com.taskforge.worker.WorkerJobExecutor;
 import org.apache.kafka.clients.consumer.ConsumerRecord;

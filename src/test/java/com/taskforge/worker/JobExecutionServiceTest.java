@@ -1,7 +1,7 @@
 package com.taskforge.worker;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
 import com.taskforge.config.TaskForgeProperties;
 import com.taskforge.config.WorkerIdentity;
 import com.taskforge.entity.JobEntity;

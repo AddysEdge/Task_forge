@@ -1,7 +1,7 @@
 package com.taskforge.support;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.taskforge.dto.CreateJobRequest;
 import com.taskforge.dto.JobResponse;
 import com.taskforge.entity.JobEntity;
@@ -11,8 +11,9 @@ import com.taskforge.repository.JobRepository;
 import com.taskforge.repository.OutboxEventRepository;
 import org.awaitility.Awaitility;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
@@ -40,6 +41,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * and the worker role), so a single Spring context covers the full submit-to-execute path.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureTestRestTemplate
 @ActiveProfiles({"test", "all"})
 public abstract class AbstractIntegrationTest {
 

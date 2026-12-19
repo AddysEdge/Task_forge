@@ -1,8 +1,8 @@
 package com.taskforge.worker;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.taskforge.config.WorkerIdentity;
 import com.taskforge.entity.JobEntity;
 import com.taskforge.exception.PayloadValidationException;
@@ -159,7 +159,7 @@ public class JobExecutionService {
         JsonNode payload;
         try {
             payload = objectMapper.readTree(job.getPayload());
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("jobId={} has an unreadable payload; failing it permanently", job.getId());
             jobLifecycleService.markPermanentFailure(job, workerId, "Stored payload is not valid JSON");
             return null;
