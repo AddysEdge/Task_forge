@@ -5,6 +5,11 @@ on:
     branches: ["**"]
   pull_request:
 
+# Read-only token: no job here writes to the repository. The Buildx cache uses the
+# runner's own cache token, not GITHUB_TOKEN.
+permissions:
+  contents: read
+
 # A newer push to the same branch supersedes an in-flight run.
 concurrency:
   group: ci-${{ github.ref }}
@@ -37,11 +42,9 @@ jobs:
       - name: Compile
         run: ./mvnw -B -ntp clean compile
 
-      - name: Unit tests
-        run: ./mvnw -B -ntp test
-
-      - name: Integration tests and package
-        # verify runs the *IT classes through failsafe and then builds the jar.
+      - name: Unit tests, integration tests and package
+        # verify runs the unit tests (surefire), then the *IT classes (failsafe), then
+        # builds the jar, so a separate "mvnw test" step would only repeat the unit tests.
         run: ./mvnw -B -ntp verify
 
       - name: Upload test reports
