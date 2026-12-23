@@ -1,4 +1,4 @@
-# TaskForge — Handoff Report
+# TaskForge: status and known gaps
 
 **Status:** Feature development paused; maintained for dependency and documentation updates
 **Originally written:** 2026-08-12, when the project was archived · **Last updated:** 2026-12-22
