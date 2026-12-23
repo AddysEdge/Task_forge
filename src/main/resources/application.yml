@@ -116,6 +116,7 @@ taskforge:
     interval: 10000
     batch-size: 50
     live-worker-grace: 30s
+    queued-timeout: 2m
 
   cache:
     enabled: true
@@ -130,8 +131,6 @@ taskforge:
 
   limits:
     max-payload-bytes: 8192
-    max-retries: 10
-    max-timeout-seconds: 3600
     default-timeout-seconds: 60
 
 logging:
