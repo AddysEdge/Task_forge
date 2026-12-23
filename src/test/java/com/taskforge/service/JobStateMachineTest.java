@@ -35,7 +35,6 @@ class JobStateMachineTest {
             "RUNNING, CANCEL_REQUESTED",
             "RUNNING, TIMED_OUT",
             "RETRYING, QUEUED",
-            "RETRYING, DEAD_LETTERED",
             "RETRYING, CANCELLED",
             "CANCEL_REQUESTED, CANCELLED",
             "CANCEL_REQUESTED, COMPLETED",
@@ -64,6 +63,9 @@ class JobStateMachineTest {
             // A job waiting on backoff is not executing.
             "RETRYING, RUNNING",
             "RETRYING, COMPLETED",
+            "RETRYING, DEAD_LETTERED",
+            // Once running, a job is only cancelled if somebody asked for it.
+            "RUNNING, CANCELLED",
             // Timed out is resolved by recovery, not by finishing.
             "TIMED_OUT, COMPLETED",
             "TIMED_OUT, RUNNING"

@@ -161,6 +161,7 @@ public interface JobRepository extends JpaRepository<JobEntity, UUID> {
                    @Param("errorMessage") String errorMessage,
                    @Param("now") Instant now);
 
+    /** Only a job someone asked to cancel can end up CANCELLED once it has started. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
             UPDATE jobs
@@ -172,7 +173,7 @@ public interface JobRepository extends JpaRepository<JobEntity, UUID> {
                    version = version + 1
              WHERE id = :id
                AND worker_id = :workerId
-               AND status IN ('RUNNING', 'CANCEL_REQUESTED')
+               AND status = 'CANCEL_REQUESTED'
             """, nativeQuery = true)
     int markCancelledByWorker(@Param("id") UUID id,
                               @Param("workerId") String workerId,
@@ -328,6 +329,37 @@ public interface JobRepository extends JpaRepository<JobEntity, UUID> {
     int deadLetterFromTimedOut(@Param("id") UUID id,
                                @Param("errorMessage") String errorMessage,
                                @Param("now") Instant now);
+
+    // ---------------------------------------------------------------------
+    // Stranded-job recovery
+    // ---------------------------------------------------------------------
+
+    /**
+     * Finds jobs that have sat in QUEUED for suspiciously long. Kafka counts a message as
+     * delivered once it reaches a worker's in-memory queue, so if that worker dies before
+     * claiming the job, the message is gone and only this row still knows about it.
+     */
+    @Query(value = """
+            SELECT id
+              FROM jobs
+             WHERE status = 'QUEUED'
+               AND updated_at < :queuedBefore
+             ORDER BY updated_at
+             LIMIT :limit
+               FOR UPDATE SKIP LOCKED
+            """, nativeQuery = true)
+    List<UUID> lockStaleQueuedJobs(@Param("queuedBefore") Instant queuedBefore, @Param("limit") int limit);
+
+    /** Restarts the clock on a job about to be announced again, so each pass does not repeat it. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+            UPDATE jobs
+               SET updated_at = :now,
+                   version = version + 1
+             WHERE id = :id
+               AND status = 'QUEUED'
+            """, nativeQuery = true)
+    int touchQueued(@Param("id") UUID id, @Param("now") Instant now);
 
     // ---------------------------------------------------------------------
     // Worker cancellation polling

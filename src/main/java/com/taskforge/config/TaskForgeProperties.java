@@ -271,6 +271,12 @@ public class TaskForgeProperties {
          */
         private Duration liveWorkerGrace = Duration.ofSeconds(30);
 
+        /**
+         * How long a job may sit in QUEUED before it is announced again. Shorter recovers lost
+         * messages sooner; longer sends fewer duplicates when there is simply a backlog.
+         */
+        private Duration queuedTimeout = Duration.ofMinutes(2);
+
         public boolean isEnabled() {
             return enabled;
         }
@@ -301,6 +307,14 @@ public class TaskForgeProperties {
 
         public void setLiveWorkerGrace(Duration liveWorkerGrace) {
             this.liveWorkerGrace = liveWorkerGrace;
+        }
+
+        public Duration getQueuedTimeout() {
+            return queuedTimeout;
+        }
+
+        public void setQueuedTimeout(Duration queuedTimeout) {
+            this.queuedTimeout = queuedTimeout;
         }
     }
 
@@ -379,8 +393,6 @@ public class TaskForgeProperties {
 
         /** Serialized job payload ceiling, enforced before anything is persisted. */
         private int maxPayloadBytes = 8192;
-        private int maxRetries = 10;
-        private int maxTimeoutSeconds = 3600;
         private int defaultTimeoutSeconds = 60;
 
         public int getMaxPayloadBytes() {
@@ -389,22 +401,6 @@ public class TaskForgeProperties {
 
         public void setMaxPayloadBytes(int maxPayloadBytes) {
             this.maxPayloadBytes = maxPayloadBytes;
-        }
-
-        public int getMaxRetries() {
-            return maxRetries;
-        }
-
-        public void setMaxRetries(int maxRetries) {
-            this.maxRetries = maxRetries;
-        }
-
-        public int getMaxTimeoutSeconds() {
-            return maxTimeoutSeconds;
-        }
-
-        public void setMaxTimeoutSeconds(int maxTimeoutSeconds) {
-            this.maxTimeoutSeconds = maxTimeoutSeconds;
         }
 
         public int getDefaultTimeoutSeconds() {

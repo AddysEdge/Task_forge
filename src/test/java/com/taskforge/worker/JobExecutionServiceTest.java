@@ -34,6 +34,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -251,6 +252,55 @@ class JobExecutionServiceTest {
         verify(jobLifecycleService, never()).markTimedOut(any(), anyString());
         verify(jobLifecycleService, never()).markCompleted(any(), anyString(), any(), anyLong());
         verify(jobLifecycleService, never()).markRetryableFailure(any(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("a blocked handler interrupted by shutdown leaves its job for recovery")
+    void shutdownInterruptWritesNoState() {
+        JobEntity job = JobFixtures.queuedDelay();
+        when(jobLifecycleService.claim(eq(job.getId()), anyString())).thenReturn(Optional.of(job));
+        when(handlerRegistry.handlerFor(JobType.DELAY)).thenReturn(new JobHandler() {
+            @Override
+            public JobType supportedType() {
+                return JobType.DELAY;
+            }
+
+            @Override
+            public JobExecutionResult execute(JobExecutionContext context) throws InterruptedException {
+                // What Thread.sleep does when the pool calls shutdownNow().
+                throw new InterruptedException("sleep interrupted");
+            }
+        });
+
+        executionService.executeJob(job.getId());
+
+        verify(jobLifecycleService).claim(eq(job.getId()), anyString());
+        verifyNoMoreInteractions(jobLifecycleService);
+    }
+
+    @Test
+    @DisplayName("a polling handler interrupted by shutdown leaves its job for recovery")
+    void shutdownInterruptSeenAtACheckpointWritesNoState() {
+        JobEntity job = JobFixtures.queuedDelay();
+        when(jobLifecycleService.claim(eq(job.getId()), anyString())).thenReturn(Optional.of(job));
+        when(handlerRegistry.handlerFor(JobType.DELAY)).thenReturn(new JobHandler() {
+            @Override
+            public JobType supportedType() {
+                return JobType.DELAY;
+            }
+
+            @Override
+            public JobExecutionResult execute(JobExecutionContext context) {
+                Thread.currentThread().interrupt();
+                context.checkStopRequested();
+                return JobExecutionResult.success(null);
+            }
+        });
+
+        executionService.executeJob(job.getId());
+
+        verify(jobLifecycleService).claim(eq(job.getId()), anyString());
+        verifyNoMoreInteractions(jobLifecycleService);
     }
 
     @Test

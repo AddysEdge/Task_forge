@@ -24,10 +24,8 @@ import static com.taskforge.model.JobStatus.TIMED_OUT;
  *
  * <p>Production code does not call this class. At runtime, transitions are enforced by the
  * {@code WHERE} clauses of the conditional updates in
- * {@link com.taskforge.repository.JobRepository}, and nothing checks this table against them.
- * They currently differ in two edges: the SQL also allows {@code RUNNING -> CANCELLED}
- * ({@code markCancelledByWorker}), and this table allows {@code RETRYING -> DEAD_LETTERED},
- * which no statement performs. Reconcile the two before relying on this class.
+ * {@link com.taskforge.repository.JobRepository}. {@code JobStateMachineSqlTest} reads those
+ * statements and fails the build if they and this table ever allow different transitions.
  */
 @Component
 public class JobStateMachine {
@@ -50,7 +48,7 @@ public class JobStateMachine {
                 TIMED_OUT));        // exceeded its deadline, or its lease lapsed
 
         // Backoff window. The retry scheduler re-queues it; a client may still cancel it.
-        table.put(RETRYING, EnumSet.of(QUEUED, DEAD_LETTERED, CANCELLED));
+        table.put(RETRYING, EnumSet.of(QUEUED, CANCELLED));
 
         // Cancellation is cooperative, so the job may still finish, fail or time out first.
         table.put(CANCEL_REQUESTED, EnumSet.of(CANCELLED, COMPLETED, FAILED, TIMED_OUT, DEAD_LETTERED, RETRYING));

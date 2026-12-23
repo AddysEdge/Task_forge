@@ -117,6 +117,27 @@ class TimeoutAndRecoveryIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("a QUEUED job whose message died with a worker is announced again and runs")
+    void recoversAQueuedJobWhoseMessageWasLost() {
+        // Nothing was written to the outbox for this row, so no worker has heard of it. That is
+        // the state a crash leaves behind when the job was only in the worker's memory.
+        JobEntity stranded = jobRepository.saveAndFlush(JobEntity.builder()
+                .idempotencyKey("stranded-" + java.util.UUID.randomUUID())
+                .jobType(JobType.DELAY)
+                .payload("{\"durationMs\":100}")
+                .maxRetries(3)
+                .timeoutSeconds(60)
+                .updatedAt(Instant.now().minus(Duration.ofMinutes(10)))
+                .build());
+
+        awaitStatus(stranded.getId(), JobStatus.COMPLETED, Duration.ofSeconds(60));
+
+        assertThat(reload(stranded.getId()).getRetryCount())
+                .as("the job never started, so no attempt was used up")
+                .isZero();
+    }
+
+    @Test
     @DisplayName("a job whose lease is still valid is left strictly alone")
     void doesNotTouchJobsWithAValidLease() {
         Instant now = Instant.now();

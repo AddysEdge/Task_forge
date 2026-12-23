@@ -90,7 +90,7 @@ public class JobExecutionService {
 
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            handleStop(job, workerId, Optional.ofNullable(context.stopReason()).orElse(StopReason.CANCELLED));
+            handleStop(job, workerId, Optional.ofNullable(context.stopReason()).orElse(StopReason.WORKER_SHUTDOWN));
 
         } catch (PermanentJobFailureException e) {
             log.warn("Job failed permanently jobId={} workerId={}: {}", job.getId(), workerId, e.getMessage());
@@ -140,7 +140,7 @@ public class JobExecutionService {
     }
 
     private void handleStop(JobEntity job, String workerId, StopReason reason) {
-        StopReason effective = reason == null ? StopReason.CANCELLED : reason;
+        StopReason effective = reason == null ? StopReason.WORKER_SHUTDOWN : reason;
         switch (effective) {
             case CANCELLED -> jobLifecycleService.markCancelled(job.getId(), workerId);
             case TIMED_OUT -> jobLifecycleService.markTimedOut(job, workerId);
@@ -148,6 +148,11 @@ public class JobExecutionService {
                 // Ownership is gone; writing any terminal state here would be a lie, and the
                 // worker_id guard on every update would reject it anyway.
                     log.warn("Abandoning jobId={} on workerId={}: lease was lost to recovery",
+                            job.getId(), workerId);
+            case WORKER_SHUTDOWN ->
+                // CANCELLED is terminal, so writing it here would lose the job. Left as it is, the
+                // lease lapses and recovery gives the job another attempt.
+                    log.warn("Leaving jobId={} for recovery: workerId={} is shutting down",
                             job.getId(), workerId);
         }
     }
