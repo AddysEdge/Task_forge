@@ -12,11 +12,11 @@ The whole design follows one assumption: **anything can be delivered twice, and 
 ### Highlights
 
 - **6 containers, one command:** `docker compose up --build` starts the API, 2 workers, PostgreSQL, Redis and Kafka.
-- **No lost jobs on a crash:** the job row and its Kafka event commit together (transactional outbox); crashed workers' jobs are reclaimed through lease expiry and missing heartbeats.
+- **No lost jobs on a crash:** the job row and its Kafka event commit together (transactional outbox); crashed workers' jobs are reclaimed through lease expiry and missing heartbeats, and jobs that were still waiting in a crashed worker's memory are announced again.
 - **Exactly one executor per claim:** an atomic `QUEUED -> RUNNING` compare-and-swap in SQL. In an 8-thread claim race, exactly 1 worker wins.
 - **Cooperative cancellation:** the owning worker checks for cancel requests every 2 seconds. In one manual run, a
   120-second job stopped about 1.8 seconds after the request.
-- **160 automated tests:** 113 unit tests plus 47 Testcontainers integration tests against real PostgreSQL, Kafka and Redis.
+- **167 automated tests:** 119 unit tests plus 48 Testcontainers integration tests against real PostgreSQL, Kafka and Redis.
 - **CI on every push:** GitHub Actions compiles, runs the unit and integration tests, packages the jar and builds the Docker image.
 
 ### Status
@@ -59,10 +59,11 @@ Builds and runs as documented. Development is paused; what was verified, what wa
 | Cooperative cancellation | `CANCEL_REQUESTED` in the database, turned into a thread interrupt by the owning worker |
 | Timeouts | In-worker watchdog against each job's own deadline |
 | Crashed-worker recovery | Lease expiry + Redis heartbeat absence, reclaimed with `FOR UPDATE SKIP LOCKED` |
+| Lost-message recovery | Jobs `QUEUED` for over 2 minutes are announced again; the atomic claim makes extra messages harmless |
 | Caching | Redis read-through cache, invalidated after commit on every state change |
 | Health checks | Actuator with PostgreSQL, Redis and a custom Kafka indicator |
 | Containerised environment | `docker compose up --build` starts API + 2 workers + PostgreSQL + Redis + Kafka |
-| Automated testing | 113 unit tests + 47 Testcontainers integration tests |
+| Automated testing | 119 unit tests + 48 Testcontainers integration tests |
 | CI | GitHub Actions on every push and pull request: compile, unit tests, Testcontainers integration tests, package, Docker image build |
 
 ---
@@ -174,10 +175,10 @@ transition may start from, so an illegal or stale transition updates zero rows. 
 lifecycle at runtime. Because cancellation is cooperative, a job in `CANCEL_REQUESTED` can still end in any of the ways
 a `RUNNING` job can.
 
-[`JobStateMachine`](src/main/java/com/taskforge/service/JobStateMachine.java) writes the rules down as a table and has
-unit tests, but production code does not call it, and nothing checks it against the SQL. It differs from the SQL in two
-places: the SQL lets a worker move a job straight from `RUNNING` to `CANCELLED` (`markCancelledByWorker`), and the table
-allows `RETRYING → DEAD_LETTERED`, which no statement performs. See [`HANDOFF.md`](HANDOFF.md) §3.
+[`JobStateMachine`](src/main/java/com/taskforge/service/JobStateMachine.java) writes the same rules down as a table.
+Production code does not call it, but
+[`JobStateMachineSqlTest`](src/test/java/com/taskforge/service/JobStateMachineSqlTest.java) reads every status-changing
+statement in `JobRepository` and fails the build if the SQL and the table ever allow different transitions.
 
 ---
 
@@ -230,6 +231,17 @@ reclaimed at once. Redis being wrong can only change how fast recovery acts — 
 
 If a worker loses its lease mid-flight, its handler is stopped with `LEASE_LOST` and it writes **no** terminal state;
 every one of its updates is guarded by `worker_id` and would be rejected anyway.
+
+A worker that shuts down gives its running jobs 30 s to finish, then interrupts them. Nobody asked for those jobs to be
+cancelled, so it writes no state for them either: the lease lapses and recovery gives them another attempt.
+
+### Jobs lost before they were claimed
+
+A Kafka message counts as delivered once the job is in a worker's in-memory queue. If that worker dies before claiming
+the job, Kafka will not send the message again, and there is no lease to expire.
+[`QueuedJobReannouncer`](src/main/java/com/taskforge/recovery/QueuedJobReannouncer.java) covers that gap: any job that
+has been `QUEUED` for more than 2 minutes is announced again through the outbox. It cannot tell a lost message from a
+long backlog, so a busy system sends some extra messages, and the atomic claim ignores them.
 
 ### Retries without blocking anything
 
@@ -501,15 +513,15 @@ type, fails at **startup** rather than at runtime.
 ## Testing
 
 ```bash
-./mvnw clean test      # 113 unit tests, no Docker required
-./mvnw clean verify    # the above plus 47 integration tests, then packages the jar
+./mvnw clean test      # 119 unit tests, no Docker required
+./mvnw clean verify    # the above plus 48 integration tests, then packages the jar
 ```
 
 Integration tests start real PostgreSQL, Redis and Kafka containers via Testcontainers — Docker must be running.
 Nothing is mocked, because the behaviour under test *is* the interaction with those systems: `SKIP LOCKED`,
 unique-constraint races, at-least-once delivery and TTL expiry have no meaningful in-memory equivalent.
 
-**Unit tests** cover the state machine (every legal and illegal edge), backoff arithmetic, all three handlers
+**Unit tests** cover the state machine and its agreement with the SQL guards, backoff arithmetic, all three handlers
 including cooperative cancellation, the handler registry, payload validation, idempotency resolution, the execution
 service's claim-or-skip logic, and recovery decision-making.
 
@@ -530,6 +542,7 @@ service's claim-or-skip logic, and recovery decision-making.
 | Cancel a running job cooperatively | `JobExecutionIT.cancelsARunningJobCooperatively` |
 | Timeout enforcement | `TimeoutAndRecoveryIT.enforcesJobTimeouts` |
 | Abandoned job, dead worker | `TimeoutAndRecoveryIT.recoversAJobAbandonedByADeadWorker` |
+| Queued job whose message was lost | `TimeoutAndRecoveryIT.recoversAQueuedJobWhoseMessageWasLost` |
 | Heartbeat TTL expiry marks a worker stale | `TimeoutAndRecoveryIT.heartbeatsExpireAndMarkWorkersStale` |
 | Cache invalidation after a transition | `CacheConsistencyIT.stateChangesInvalidateTheCachedJob` |
 | Kafka publication failure does not strand jobs | `OutboxPublisherIT.publicationFailureDelaysButNeverStrandsAJob` |
@@ -572,8 +585,8 @@ Everything is environment-variable driven with sensible local defaults. No secre
 
 Tunables in `application.yml` under `taskforge.*` include the lease duration and renewal interval, heartbeat interval
 and TTL, retry backoff (initial delay, multiplier, max delay, default max retries), outbox poll interval and batch
-size, recovery interval and live-worker grace, cache TTL, topic names and partition count, and the payload/retry/timeout
-limits.
+size, recovery interval, live-worker grace and queued timeout, cache TTL, topic names and partition count, the payload
+size limit and the default timeout.
 
 ### Database schema
 
@@ -616,7 +629,7 @@ src/main/java/com/taskforge/
 ├── kafka/                        JobEvent, publisher, consumer
 ├── model/                        JobStatus, JobType, WorkerHeartbeat
 ├── outbox/                       OutboxWriter, OutboxPublisher + scheduler
-├── recovery/                     JobRecoveryService + scheduler
+├── recovery/                     JobRecoveryService, QueuedJobReannouncer + scheduler
 ├── repository/                   JobRepository (all atomic transitions), OutboxEventRepository
 ├── retry/                        BackoffCalculator, RetryRequeueService + scheduler
 ├── service/                      JobService, JobCreator, JobLifecycleService, JobStateMachine, JobMapper
@@ -625,7 +638,7 @@ src/main/java/com/taskforge/
                                   cancellation poller, timeout watchdog, heartbeat publisher
 ```
 
-63 main source files, 18 test files.
+64 main source files, 20 test files.
 
 ---
 

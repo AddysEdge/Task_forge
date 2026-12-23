@@ -1,9 +1,8 @@
 # TaskForge — Handoff Report
 
 **Status:** Feature development paused; maintained for dependency and documentation updates
-**Originally written:** 2026-08-12, when the project was archived · **Last updated:** 2026-12-19
-**Build:** `./mvnw clean verify` — BUILD SUCCESS, 113 unit + 47 integration tests passing (re-run 2026-12-19 after the
-Spring Boot 4.1.4 upgrade)
+**Originally written:** 2026-08-12, when the project was archived · **Last updated:** 2026-12-22
+**Build:** `./mvnw clean verify` — 119 unit + 48 integration tests, run by CI on every push
 **Runtime state at archive time:** all containers, volumes and networks destroyed; no processes remain
 
 This document is written for someone who was not involved in building TaskForge and may need to
@@ -17,9 +16,8 @@ unfinished — including the parts that are weaker than the README implies.
   The Kafka client's lz4-java and snappy-java dependencies are pinned to patched versions. All 160 tests pass.
 - **December 2026:** CI runs with a read-only `GITHUB_TOKEN`, and the separate `./mvnw test` step was dropped because
   `./mvnw verify` runs the same unit tests.
-- **December 2026:** the README and javadocs no longer call `JobStateMachine` the authority on transitions. They
-  describe the SQL guards and list the two edges where the table and the SQL differ. The code is unchanged, so the
-  gap in §3 still stands.
+- **December 2026:** two ways to lose a job when a worker stopped were fixed, and a test now keeps `JobStateMachine` in
+  step with the SQL guards (§3).
 - **December 2026:** a fresh clone built and ran with `docker compose up --build` (scorecard item 26).
 
 The sections below are the original findings. Where something has changed since, it is marked as an update.
@@ -70,68 +68,32 @@ Everything below was demonstrated against the real Docker Compose environment, n
 
 ---
 
-## 3. Known gaps — read this before trusting the README
+## 3. Known gaps
 
 These are real and were found by auditing the code, not by testing.
 
-### 🔴 HIGH — The state machine is dead code
+### ✅ RESOLVED (December 2026) — Jobs could be lost when a worker stopped
 
-`JobStateMachine` (`src/main/java/com/taskforge/service/JobStateMachine.java`) is documented, and has
-44 passing tests. **It is referenced by zero lines of production code** — only tests and one javadoc
-comment.
+Two paths lost jobs. Both were found by reading the code while reconciling the state machine with the SQL.
 
-Actual enforcement lives in the SQL `WHERE` clauses in `JobRepository`. That works and is genuinely
-concurrency-safe. But it means there are **two independent definitions of the lifecycle**: the Java
-table (tested, unused) and the SQL guards (used, never tested as a table). They agree today only
-because they were written to agree. Nothing prevents drift.
+- **Crash before the claim.** Kafka's offset is committed once a job is in the worker's in-memory queue (up to 100
+  jobs). A worker that died before claiming them left the rows in `QUEUED` with no message and no lease, and nothing
+  looked for them. `QueuedJobReannouncer` now announces any job that has been `QUEUED` for more than 2 minutes again.
+- **Shutdown while running.** A handler interrupted by `shutdownNow()` was recorded as `CANCELLED`, which is terminal,
+  although nobody had cancelled it. The worker now writes no state, and lease recovery retries the job.
 
-*Fix:* have `JobLifecycleService` consult it before each transition as a defensive assertion, or
-delete it and document "the SQL is the state machine." **Effort: 1–2 h.**
+### ✅ RESOLVED (December 2026) — The state machine and the SQL had drifted
 
-**Update (December 2026):** the two definitions have already drifted. The SQL lets a worker move a job from `RUNNING`
-straight to `CANCELLED` (`markCancelledByWorker` accepts `RUNNING` or `CANCEL_REQUESTED`), which the table forbids,
-and the table allows `RETRYING → DEAD_LETTERED`, which no SQL statement performs. Wiring the table in as-is would
-therefore reject a transition the SQL allows. The README and javadocs now describe the SQL as the runtime authority;
-the table and the code are unchanged.
+`JobStateMachine` is a readable table that production code does not call; the SQL `WHERE` clauses enforce the lifecycle.
+The two had drifted apart in two edges. The SQL allowed `RUNNING → CANCELLED`, which only the shutdown bug above used,
+so the SQL was tightened. The table allowed `RETRYING → DEAD_LETTERED`, which nothing performs, so it was removed.
+`JobStateMachineSqlTest` now compares the two and fails the build if they differ.
 
 ### ✅ RESOLVED (October 2026) — CI workflow committed and passing
 
-> The workflow scope was granted, `.github/workflows/ci.yml` was committed, and the first run passed every step
-> (compile, unit tests, Testcontainers integration tests, package, Docker image build). The original note follows.
->
-> **Current pipeline (December 2026):** read-only `GITHUB_TOKEN` (`permissions: contents: read`), compile,
-> `./mvnw verify` (unit tests, Testcontainers integration tests and packaging), test-report upload on failure, and a
-> separate Docker image build. The separate `./mvnw test` step listed below was removed because `verify` runs the
-> same unit tests.
-
-#### Original note: CI has never executed, and the workflow file is not in this repository
-
-A GitHub Actions workflow was written at `.github/workflows/ci.yml`, but it is **absent from this
-repository**. The publishing account's token carried `repo` scope but not `workflow`, so GitHub
-rejected the push of that path, and the project was archived rather than pausing to re-authorise.
-The workflow has therefore never run and is untested YAML.
-
-**To add it**, from a clone:
-
-```bash
-gh auth refresh -h github.com -s workflow    # one-time browser authorisation
-# recreate .github/workflows/ci.yml (contents summarised below), then:
-git add .github/workflows/ci.yml && git commit -m "Add CI workflow" && git push
-```
-
-Intended pipeline: on push and pull request — checkout, `actions/setup-java@v4` with JDK 21 and Maven
-caching, `./mvnw clean compile`, `./mvnw test`, `./mvnw verify`, upload of surefire/failsafe reports
-on failure, and a second job building the Docker image with Buildx.
-
-Two known risks when it first runs:
-
-- **`mvnw` executable bit.** A Linux runner fails with *permission denied* if it is not recorded.
-  **Pre-emptively fixed** — `mvnw` is committed as mode `100755`, and `.gitattributes` forces LF on it
-  so it cannot arrive with CRLF and fail as `bad interpreter: /bin/sh^M`.
-- **Docker API version.** The runner's daemon versus the pinned `docker.api.version=1.44` (see §5).
-  If integration tests fail with *"Could not find a valid Docker environment"*, that is the cause.
-
-*Fix:* grant the scope, commit the workflow, watch the first run. **Effort: 20 min.**
+`.github/workflows/ci.yml` runs on every push and pull request with a read-only `GITHUB_TOKEN`: compile,
+`./mvnw verify` (unit tests, Testcontainers integration tests and packaging), test-report upload, and a separate Docker
+image build.
 
 ### 🟡 MEDIUM — `@Version` optimistic locking is decorative
 
@@ -142,12 +104,10 @@ the codebase are **two inserts**. Hibernate's optimistic locking therefore never
 The concurrency is correct — the conditional `UPDATE` does all the work, which is arguably the better
 design. But do not describe this project as "using optimistic locking." It uses compare-and-swap.
 
-### 🟡 MEDIUM — Dead configuration
+### ✅ RESOLVED (December 2026) — Dead configuration
 
-`taskforge.limits.max-retries` and `taskforge.limits.max-timeout-seconds` are defined in
-`application.yml`, documented, and **never read**. Real bounds are hardcoded in `@Min`/`@Max` on
-`CreateJobRequest` (0–10, 1–3600). The values happen to match, so nothing is broken — but editing the
-YAML does nothing. **Effort to fix: 1 h.**
+`taskforge.limits.max-retries` and `max-timeout-seconds` were never read, so they were removed. The real bounds are the
+`@Min`/`@Max` constraints on `CreateJobRequest` (0–10 and 1–3600).
 
 ### 🟡 MEDIUM — Untested paths
 
@@ -157,7 +117,7 @@ No integration coverage for:
   from an actively running job
 - **Executor backpressure** — the blocking rejection handler in `WorkerJobExecutor` has never been
   exercised
-- **Graceful shutdown with jobs actually RUNNING** — the restart test had jobs in `RETRYING`
+- **Graceful shutdown with jobs actually RUNNING** — unit-tested only; the restart test had jobs in `RETRYING`
 - **Outbox rollback** — nothing proves a failed job insert leaves no orphan event
 
 ### 🟢 LOW — Dead methods
@@ -238,8 +198,8 @@ Ports: API 8080, worker-1 8081, worker-2 8082, Postgres 5432, Redis 6379.
 Tests:
 
 ```bash
-./mvnw clean test      # 113 unit tests, no Docker needed
-./mvnw clean verify    # + 47 Testcontainers integration tests, then packages
+./mvnw clean test      # 119 unit tests, no Docker needed
+./mvnw clean verify    # + 48 Testcontainers integration tests, then packages
 ```
 
 Worked API examples are in `README.md`.
@@ -254,7 +214,7 @@ In the order that makes the system make sense:
 2. `worker/JobExecutionService.java` — claim-or-skip; why duplicates are harmless
 3. `service/JobLifecycleService.java` — all durable state changes, retry-vs-dead-letter decision
 4. `outbox/OutboxPublisher.java` + `service/JobCreator.java` — the outbox pattern end to end
-5. `service/JobStateMachine.java` — the lifecycle in one place (**but see §3: not wired in**)
+5. `service/JobStateMachine.java` — the lifecycle in one place, checked against the SQL by `JobStateMachineSqlTest`
 6. `recovery/JobRecoveryService.java` — leases vs heartbeats, and which is authoritative
 7. `service/JobService.java` — the idempotency race and why it is deliberately not transactional
 8. `cache/JobCache.java` — invalidate-after-commit
@@ -286,15 +246,14 @@ In the order that makes the system make sense:
 | # | Task | Effort |
 |---|---|---|
 | 1 | ~~Push and confirm the CI workflow runs green~~ (done, October 2026) | 15 min |
-| 2 | Reconcile `JobStateMachine` with the SQL (two edges differ, see §3), then wire it in or delete it | 1–2 h |
-| 3 | Remove or genuinely enforce the dead `limits` config | 1 h |
+| 2 | ~~Reconcile `JobStateMachine` with the SQL~~ (done, December 2026) | 1–2 h |
+| 3 | ~~Remove the dead `limits` config~~ (done, December 2026) | 1 h |
 | 4 | Delete the five unused methods | 30 min |
 | 5 | Integration test for lease loss mid-execution | 2 h |
 | 6 | Settle and document the `@Version` story precisely | 30 min |
 | 7 | Backpressure and graceful-shutdown tests | 2–3 h |
 | 8 | Micrometer metrics + structured JSON logging | 4–6 h |
 
-Items 1–4 total roughly three hours and would close every gap that is uncomfortable to defend.
 
 ---
 
