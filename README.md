@@ -21,7 +21,7 @@ The whole design follows one assumption: **anything can be delivered twice, and 
 
 ### Status
 
-Builds and runs as documented. Development is paused; what was verified, what was not, and the known gaps are written down in [`HANDOFF.md`](HANDOFF.md) and in [Engineering trade-offs and limitations](#engineering-trade-offs-and-limitations).
+Builds and runs as documented. What was verified, what was not, and the known gaps are written down in [`docs/STATUS.md`](docs/STATUS.md) and in [Engineering trade-offs and limitations](#engineering-trade-offs-and-limitations).
 
 ---
 
