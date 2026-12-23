@@ -6,7 +6,7 @@ import java.util.Set;
  * Lifecycle states of a job. At runtime, transitions between them are enforced by the
  * {@code WHERE} clauses of the conditional updates in
  * {@link com.taskforge.repository.JobRepository}. {@link com.taskforge.service.JobStateMachine}
- * documents a transition table but is not called by production code.
+ * writes the same rules down as a table, and a test keeps the two in step.
  */
 public enum JobStatus {
 
