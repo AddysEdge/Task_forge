@@ -111,8 +111,8 @@ public final class JobExecutionContext {
             throw new JobStoppedException(reason);
         }
         if (Thread.currentThread().isInterrupted()) {
-            // Interrupted without a recorded reason: treat as cancellation.
-            throw new JobStoppedException(StopReason.CANCELLED);
+            // Every deliberate stop records its reason before interrupting, so this is shutdown.
+            throw new JobStoppedException(StopReason.WORKER_SHUTDOWN);
         }
     }
 }
