@@ -26,6 +26,7 @@ import org.mockito.quality.Strictness;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -344,5 +345,36 @@ class JobExecutionServiceTest {
         assertThat(Thread.currentThread().isInterrupted())
                 .as("the pooled thread must be left with a clean interrupt flag")
                 .isFalse();
+    }
+
+    @Test
+    @DisplayName("a stop signal that arrives after a job has ended does not interrupt the next one")
+    void aLateStopSignalDoesNotReachTheNextJob() {
+        JobEntity first = JobFixtures.queuedDelay();
+        JobEntity second = JobFixtures.queuedDelay();
+        when(jobLifecycleService.claim(eq(first.getId()), anyString())).thenReturn(Optional.of(first));
+        when(jobLifecycleService.claim(eq(second.getId()), anyString())).thenReturn(Optional.of(second));
+        AtomicReference<JobExecutionContext> lastContext = new AtomicReference<>();
+        when(handlerRegistry.handlerFor(JobType.DELAY)).thenReturn(new JobHandler() {
+            @Override
+            public JobType supportedType() {
+                return JobType.DELAY;
+            }
+
+            @Override
+            public JobExecutionResult execute(JobExecutionContext context) throws InterruptedException {
+                lastContext.set(context);
+                Thread.sleep(1);
+                return JobExecutionResult.success(JsonNodeFactory.instance.objectNode());
+            }
+        });
+
+        executionService.executeJob(first.getId());
+        // The lease renewer looked the job up just before it ended, and signals it just after.
+        lastContext.get().requestStop(StopReason.LEASE_LOST);
+        // The same pooled thread goes on to the next job.
+        executionService.executeJob(second.getId());
+
+        verify(jobLifecycleService).markCompleted(eq(second.getId()), eq("test-worker"), any(), anyLong());
     }
 }

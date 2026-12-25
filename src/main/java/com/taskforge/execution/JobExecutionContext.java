@@ -26,7 +26,9 @@ public final class JobExecutionContext {
     private final Instant deadline;
 
     private final AtomicReference<StopReason> stopReason = new AtomicReference<>();
-    private final AtomicReference<Thread> executingThread = new AtomicReference<>();
+
+    /** Guarded by {@code this}, so a stop signal cannot interrupt a thread this job has let go of. */
+    private Thread executingThread;
 
     public JobExecutionContext(UUID jobId,
                                JobType jobType,
@@ -72,8 +74,16 @@ public final class JobExecutionContext {
      * Called by the worker thread as it starts, so a stop signal knows whom to interrupt.
      * Not part of the handler-facing API.
      */
-    public void bindExecutingThread(Thread thread) {
-        executingThread.set(thread);
+    public synchronized void bindExecutingThread(Thread thread) {
+        executingThread = thread;
+    }
+
+    /**
+     * Called by the worker thread when the job has ended. The thread goes back to the pool, so a
+     * stop signal that arrives after this must not interrupt whatever job it runs next.
+     */
+    public synchronized void unbindExecutingThread() {
+        executingThread = null;
     }
 
     /**
@@ -83,11 +93,10 @@ public final class JobExecutionContext {
      *
      * @return true if this call was the one that set the reason
      */
-    public boolean requestStop(StopReason reason) {
+    public synchronized boolean requestStop(StopReason reason) {
         boolean claimed = stopReason.compareAndSet(null, reason);
-        Thread thread = executingThread.get();
-        if (thread != null) {
-            thread.interrupt();
+        if (executingThread != null) {
+            executingThread.interrupt();
         }
         return claimed;
     }
