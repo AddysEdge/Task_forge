@@ -16,7 +16,7 @@ The whole design follows one assumption: **anything can be delivered twice, and 
 - **Exactly one executor per claim:** an atomic `QUEUED -> RUNNING` compare-and-swap in SQL. In an 8-thread claim race, exactly 1 worker wins.
 - **Cooperative cancellation:** the owning worker checks for cancel requests every 2 seconds. In one manual run, a
   120-second job stopped about 1.8 seconds after the request.
-- **167 automated tests:** 119 unit tests plus 48 Testcontainers integration tests against real PostgreSQL, Kafka and Redis.
+- **170 automated tests:** 120 unit tests plus 50 Testcontainers integration tests against real PostgreSQL, Kafka and Redis.
 - **CI on every push:** GitHub Actions compiles, runs the unit and integration tests, packages the jar and builds the Docker image.
 
 ### Status
@@ -63,7 +63,7 @@ Builds and runs as documented. What was verified, what was not, and the known ga
 | Caching | Redis read-through cache, invalidated after commit on every state change |
 | Health checks | Actuator with PostgreSQL, Redis and a custom Kafka indicator |
 | Containerised environment | `docker compose up --build` starts API + 2 workers + PostgreSQL + Redis + Kafka |
-| Automated testing | 119 unit tests + 48 Testcontainers integration tests |
+| Automated testing | 120 unit tests + 50 Testcontainers integration tests |
 | CI | GitHub Actions on every push and pull request: compile, unit tests, Testcontainers integration tests, package, Docker image build |
 
 ---
@@ -513,8 +513,8 @@ type, fails at **startup** rather than at runtime.
 ## Testing
 
 ```bash
-./mvnw clean test      # 119 unit tests, no Docker required
-./mvnw clean verify    # the above plus 48 integration tests, then packages the jar
+./mvnw clean test      # 120 unit tests, no Docker required
+./mvnw clean verify    # the above plus 50 integration tests, then packages the jar
 ```
 
 Integration tests start real PostgreSQL, Redis and Kafka containers via Testcontainers — Docker must be running.
@@ -523,7 +523,7 @@ unique-constraint races, at-least-once delivery and TTL expiry have no meaningfu
 
 **Unit tests** cover the state machine and its agreement with the SQL guards, backoff arithmetic, all three handlers
 including cooperative cancellation, the handler registry, payload validation, idempotency resolution, the execution
-service's claim-or-skip logic, and recovery decision-making.
+service's claim-or-skip logic, recovery decision-making, and a full worker queue making the submitter wait.
 
 **Integration tests** cover the required end-to-end scenarios:
 
@@ -542,9 +542,11 @@ service's claim-or-skip logic, and recovery decision-making.
 | Cancel a running job cooperatively | `JobExecutionIT.cancelsARunningJobCooperatively` |
 | Timeout enforcement | `TimeoutAndRecoveryIT.enforcesJobTimeouts` |
 | Abandoned job, dead worker | `TimeoutAndRecoveryIT.recoversAJobAbandonedByADeadWorker` |
+| Worker loses its lease mid-job and stops | `TimeoutAndRecoveryIT.stopsWorkingOnAJobAnotherWorkerNowOwns` |
 | Queued job whose message was lost | `TimeoutAndRecoveryIT.recoversAQueuedJobWhoseMessageWasLost` |
 | Heartbeat TTL expiry marks a worker stale | `TimeoutAndRecoveryIT.heartbeatsExpireAndMarkWorkersStale` |
 | Cache invalidation after a transition | `CacheConsistencyIT.stateChangesInvalidateTheCachedJob` |
+| Job and outbox event are saved together or not at all | `OutboxPublisherIT.rollsTheJobBackWhenItsOutboxEventCannotBeWritten` |
 | Kafka publication failure does not strand jobs | `OutboxPublisherIT.publicationFailureDelaysButNeverStrandsAJob` |
 
 That last one uses a genuinely unpublishable topic name against the real producer and the real background publisher,

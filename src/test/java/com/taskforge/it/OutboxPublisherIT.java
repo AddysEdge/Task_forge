@@ -1,16 +1,19 @@
 package com.taskforge.it;
 
 import com.taskforge.config.TaskForgeProperties;
+import com.taskforge.dto.CreateJobRequest;
 import com.taskforge.entity.JobEntity;
 import com.taskforge.entity.OutboxEventEntity;
 import com.taskforge.kafka.JobEvent;
 import com.taskforge.model.JobStatus;
 import com.taskforge.model.JobType;
+import com.taskforge.service.JobCreator;
 import com.taskforge.support.AbstractIntegrationTest;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.Duration;
@@ -18,6 +21,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The transactional outbox under a publication failure.
@@ -39,6 +43,30 @@ class OutboxPublisherIT extends AbstractIntegrationTest {
 
     @Autowired
     private TaskForgeProperties properties;
+
+    @Autowired
+    private JobCreator jobCreator;
+
+    @Test
+    @DisplayName("a job whose announcement cannot be written is not saved either")
+    void rollsTheJobBackWhenItsOutboxEventCannotBeWritten() {
+        CreateJobRequest request = newRequest(JobType.DELAY, "{\"durationMs\":100}", 3, 60);
+        String originalTopic = properties.getTopics().getJobs();
+
+        // Too long for outbox_events.topic, so PostgreSQL rejects the event after it has
+        // already accepted the job row in the same transaction.
+        properties.getTopics().setJobs("t".repeat(1000));
+        try {
+            assertThatThrownBy(() -> jobCreator.createWithOutboxEvent(request, "{\"durationMs\":100}"))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        } finally {
+            properties.getTopics().setJobs(originalTopic);
+        }
+
+        assertThat(jobRepository.findByIdempotencyKey(request.idempotencyKey()))
+                .as("a saved job that nobody was told about would never run")
+                .isEmpty();
+    }
 
     @Test
     @DisplayName("a job whose event cannot be published is delayed, never lost, and runs once publication recovers")

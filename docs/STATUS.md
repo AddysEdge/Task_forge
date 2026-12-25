@@ -2,7 +2,7 @@
 
 **Status:** Feature development paused; maintained for dependency and documentation updates
 **Originally written:** 2026-08-12, when the project was archived · **Last updated:** 2026-12-22
-**Build:** `./mvnw clean verify` — 119 unit + 48 integration tests, run by CI on every push
+**Build:** `./mvnw clean verify` — 120 unit + 50 integration tests, run by CI on every push
 **Runtime state at archive time:** all containers, volumes and networks destroyed; no processes remain
 
 This document is written for someone who was not involved in building TaskForge and may need to
@@ -111,14 +111,11 @@ design. But do not describe this project as "using optimistic locking." It uses 
 
 ### 🟡 MEDIUM — Untested paths
 
-No integration coverage for:
+**Update (December 2026):** three of the original four are now tested: lease loss mid-execution
+(`TimeoutAndRecoveryIT`), a full worker queue (`WorkerJobExecutorTest`), and the job and its outbox event
+rolling back together (`OutboxPublisherIT`). Still no integration coverage for:
 
-- **Lease loss mid-execution** (`StopReason.LEASE_LOST`) — unit-tested only; no test steals a lease
-  from an actively running job
-- **Executor backpressure** — the blocking rejection handler in `WorkerJobExecutor` has never been
-  exercised
 - **Graceful shutdown with jobs actually RUNNING** — unit-tested only; the restart test had jobs in `RETRYING`
-- **Outbox rollback** — nothing proves a failed job insert leaves no orphan event
 
 ### 🟢 LOW — Dead methods
 
@@ -198,8 +195,8 @@ Ports: API 8080, worker-1 8081, worker-2 8082, Postgres 5432, Redis 6379.
 Tests:
 
 ```bash
-./mvnw clean test      # 119 unit tests, no Docker needed
-./mvnw clean verify    # + 48 Testcontainers integration tests, then packages
+./mvnw clean test      # 120 unit tests, no Docker needed
+./mvnw clean verify    # + 50 Testcontainers integration tests, then packages
 ```
 
 Worked API examples are in `README.md`.
@@ -249,9 +246,9 @@ In the order that makes the system make sense:
 | 2 | ~~Reconcile `JobStateMachine` with the SQL~~ (done, December 2026) | 1–2 h |
 | 3 | ~~Remove the dead `limits` config~~ (done, December 2026) | 1 h |
 | 4 | Delete the five unused methods | 30 min |
-| 5 | Integration test for lease loss mid-execution | 2 h |
+| 5 | ~~Integration test for lease loss mid-execution~~ (done, December 2026) | 2 h |
 | 6 | Settle and document the `@Version` story precisely | 30 min |
-| 7 | Backpressure and graceful-shutdown tests | 2–3 h |
+| 7 | Graceful-shutdown test with a running job (backpressure done, December 2026) | 1–2 h |
 | 8 | Micrometer metrics + structured JSON logging | 4–6 h |
 
 
