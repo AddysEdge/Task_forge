@@ -28,7 +28,7 @@ bash scripts/crash-demo.sh   # needs Bash and curl; takes about 90 seconds
 - **Exactly one executor per claim:** an atomic `QUEUED -> RUNNING` compare-and-swap in SQL. In an 8-thread claim race, exactly 1 worker wins.
 - **Cooperative cancellation:** the owning worker checks for cancel requests every 2 seconds. In one manual run, a
   120-second job stopped about 1.8 seconds after the request.
-- **170 automated tests:** 120 unit tests plus 50 Testcontainers integration tests against real PostgreSQL, Kafka and Redis.
+- **171 automated tests:** 121 unit tests plus 50 Testcontainers integration tests against real PostgreSQL, Kafka and Redis.
 - **CI on every push:** GitHub Actions compiles, runs the unit and integration tests, packages the jar and builds the Docker image.
 
 ### Status
@@ -75,7 +75,7 @@ Builds and runs as documented. What was verified, what was not, and the known ga
 | Caching | Redis read-through cache, invalidated after commit on every state change |
 | Health checks | Actuator with PostgreSQL, Redis and a custom Kafka indicator |
 | Containerised environment | `docker compose up --build` starts API + 2 workers + PostgreSQL + Redis + Kafka |
-| Automated testing | 120 unit tests + 50 Testcontainers integration tests |
+| Automated testing | 121 unit tests + 50 Testcontainers integration tests |
 | CI | GitHub Actions on every push and pull request: compile, unit tests, Testcontainers integration tests, package, Docker image build |
 
 ---
@@ -525,7 +525,7 @@ type, fails at **startup** rather than at runtime.
 ## Testing
 
 ```bash
-./mvnw clean test      # 120 unit tests, no Docker required
+./mvnw clean test      # 121 unit tests, no Docker required
 ./mvnw clean verify    # the above plus 50 integration tests, then packages the jar
 ```
 
