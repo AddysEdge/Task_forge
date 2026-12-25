@@ -130,6 +130,8 @@ No integration coverage for:
 
 The "different worker IDs" test runs in one JVM with different ID strings. True multi-process
 behaviour was only shown manually via Docker Compose. Automating it needs compose-in-test (~3–4 h).
+Since December 2026, `scripts/crash-demo.sh` kills a real worker container and checks that the other one finishes its
+job. It is run by hand, not in CI.
 
 ### Not implemented (correctly disclaimed in the README)
 

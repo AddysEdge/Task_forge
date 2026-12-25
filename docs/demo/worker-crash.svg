@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="388" viewBox="0 0 860 388" role="img" aria-labelledby="t">
+<title id="t">TaskForge: worker-2 is killed 8 seconds into the run, and worker-1 finishes the job at 90 seconds</title>
+<style>
+@keyframes l0{0%,2.86%{opacity:0}3.26%,100%{opacity:1}}.l0{animation:l0 21s linear infinite}
+@keyframes l1{0%,6.67%{opacity:0}7.07%,100%{opacity:1}}.l1{animation:l1 21s linear infinite}
+@keyframes l2{0%,9.52%{opacity:0}9.92%,100%{opacity:1}}.l2{animation:l2 21s linear infinite}
+@keyframes l3{0%,12.38%{opacity:0}12.78%,100%{opacity:1}}.l3{animation:l3 21s linear infinite}
+@keyframes l4{0%,19.05%{opacity:0}19.45%,100%{opacity:1}}.l4{animation:l4 21s linear infinite}
+@keyframes l5{0%,38.10%{opacity:0}38.50%,100%{opacity:1}}.l5{animation:l5 21s linear infinite}
+@keyframes l6{0%,40.95%{opacity:0}41.35%,100%{opacity:1}}.l6{animation:l6 21s linear infinite}
+@keyframes l7{0%,44.76%{opacity:0}45.16%,100%{opacity:1}}.l7{animation:l7 21s linear infinite}
+@keyframes l8{0%,57.14%{opacity:0}57.54%,100%{opacity:1}}.l8{animation:l8 21s linear infinite}
+@keyframes l9{0%,60.00%{opacity:0}60.40%,100%{opacity:1}}.l9{animation:l9 21s linear infinite}
+@keyframes l10{0%,63.81%{opacity:0}64.21%,100%{opacity:1}}.l10{animation:l10 21s linear infinite}
+@media (prefers-reduced-motion:reduce){g{animation:none!important}}
+</style>
+<rect width="100%" height="100%" rx="12" fill="#0f172a"/>
+<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15">
+<text x="24" y="34" fill="#f8fafc">TaskForge · a worker is killed in the middle of a job</text>
+<text x="24" y="58" fill="#94a3b8">Recorded run, 90 seconds played back faster · times are real</text>
+<g class="l0" fill="#93c5fd"><text x="24" y="92" xml:space="preserve">$ bash scripts/crash-demo.sh</text></g>
+<g class="l1" fill="#e2e8f0"><text x="24" y="116" xml:space="preserve">[  1s] submitted a 20-second job: d398f808-65bf-4b26-b5f2-08e2d57f9deb</text></g>
+<g class="l2" fill="#e2e8f0"><text x="24" y="140" xml:space="preserve">[  1s] QUEUED, attempt 1</text></g>
+<g class="l3" fill="#e2e8f0"><text x="24" y="164" xml:space="preserve">[  2s] RUNNING, attempt 1, worker-2</text></g>
+<g class="l4" fill="#fca5a5"><text x="24" y="188" xml:space="preserve">[  8s] KILLED taskforge-worker-2 in the middle of the job</text></g>
+<g class="l5" fill="#e2e8f0"><text x="24" y="212" xml:space="preserve">[ 68s] RETRYING, attempt 2, worker-2</text></g>
+<g class="l6" fill="#e2e8f0"><text x="24" y="236" xml:space="preserve">[ 69s] QUEUED, attempt 2</text></g>
+<g class="l7" fill="#e2e8f0"><text x="24" y="260" xml:space="preserve">[ 70s] RUNNING, attempt 2, worker-1</text></g>
+<g class="l8" fill="#86efac"><text x="24" y="284" xml:space="preserve">[ 90s] COMPLETED, attempt 2, worker-1</text></g>
+<g class="l9" fill="#94a3b8"><text x="24" y="308" xml:space="preserve">       taskforge-worker-1 log: … Job recovered … previousWorkerId=worker-2 …</text><text x="24" y="332" xml:space="preserve">       reason=Lease expired at … and worker worker-2 is no longer heartbeating</text></g>
+<g class="l10" fill="#86efac"><text x="24" y="356" xml:space="preserve">[ 90s] PASS: worker-2 died, worker-1 finished the job</text></g>
+</g>
+</svg>
