@@ -1,0 +1,11 @@
+$ bash scripts/crash-demo.sh
+[  1s] submitted a 20-second job: d398f808-65bf-4b26-b5f2-08e2d57f9deb
+[  1s] QUEUED, attempt 1
+[  2s] RUNNING, attempt 1, worker-2
+[  8s] KILLED taskforge-worker-2 in the middle of the job
+[ 68s] RETRYING, attempt 2, worker-2
+[ 69s] QUEUED, attempt 2
+[ 70s] RUNNING, attempt 2, worker-1
+[ 90s] COMPLETED, attempt 2, worker-1
+       taskforge-worker-1: 21:29:12.848 WARN  [scheduling-1] c.t.recovery.JobRecoveryService - Job recovered jobId=d398f808-65bf-4b26-b5f2-08e2d57f9deb previousWorkerId=worker-2 attempt=1 reason=Lease expired at 2026-12-25T21:29:12.618563Z and worker worker-2 is no longer heartbeating
+[ 90s] PASS: worker-2 died, worker-1 finished the job

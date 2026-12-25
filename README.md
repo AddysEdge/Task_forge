@@ -9,6 +9,18 @@ Clients submit jobs over a versioned REST API. Each job is announced to Kafka th
 
 The whole design follows one assumption: **anything can be delivered twice, and any process can die at any moment.**
 
+### Watch it recover from a crash
+
+![Recorded run: worker-2 is killed in the middle of a job, its lease runs out, and worker-1 finishes the job](docs/demo/worker-crash.svg)
+
+`worker-2` is killed with `docker kill` while it runs a job. Nobody renews its 60-second lease, so recovery puts the job
+back in the queue and `worker-1` finishes it. This is one recorded run, not a benchmark
+([full transcript](docs/demo/worker-crash.txt)). With the stack [running](#running-locally), try it yourself:
+
+```bash
+bash scripts/crash-demo.sh   # needs Bash and curl; takes about 90 seconds
+```
+
 ### Highlights
 
 - **6 containers, one command:** `docker compose up --build` starts the API, 2 workers, PostgreSQL, Redis and Kafka.
