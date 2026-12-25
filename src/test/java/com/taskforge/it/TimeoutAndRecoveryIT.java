@@ -3,19 +3,24 @@ package com.taskforge.it;
 import com.taskforge.cache.WorkerHeartbeatStore;
 import com.taskforge.dto.JobResponse;
 import com.taskforge.entity.JobEntity;
+import com.taskforge.execution.JobExecutionContext;
+import com.taskforge.execution.StopReason;
 import com.taskforge.model.JobStatus;
 import com.taskforge.model.JobType;
 import com.taskforge.model.WorkerHeartbeat;
 import com.taskforge.recovery.JobRecoveryService;
 import com.taskforge.support.AbstractIntegrationTest;
 import com.taskforge.support.JobFixtures;
+import com.taskforge.worker.RunningJobRegistry;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -27,6 +32,12 @@ class TimeoutAndRecoveryIT extends AbstractIntegrationTest {
 
     @Autowired
     private WorkerHeartbeatStore heartbeatStore;
+
+    @Autowired
+    private RunningJobRegistry runningJobRegistry;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Test
     @DisplayName("a job that outlives its timeout is stopped and follows the dead-letter path")
@@ -135,6 +146,37 @@ class TimeoutAndRecoveryIT extends AbstractIntegrationTest {
         assertThat(reload(stranded.getId()).getRetryCount())
                 .as("the job never started, so no attempt was used up")
                 .isZero();
+    }
+
+    @Test
+    @DisplayName("a worker that loses its lease mid-job stops and leaves the job to the new owner")
+    void stopsWorkingOnAJobAnotherWorkerNowOwns() {
+        JobResponse submitted = submitSuccessfully(
+                newRequest(JobType.DELAY, "{\"durationMs\": 60000}", 0, 3600));
+        JobExecutionContext execution = Awaitility.await("this worker to start the job")
+                .atMost(Duration.ofSeconds(30))
+                .until(() -> runningJobRegistry.find(submitted.id()).orElse(null), Objects::nonNull);
+
+        // What the row looks like once recovery has taken the job away and another worker has
+        // claimed it, while the first worker is still running the handler.
+        jdbcTemplate.update("""
+                UPDATE jobs
+                   SET worker_id = 'new-owner', lease_expires_at = now() + interval '1 hour'
+                 WHERE id = ?
+                """, submitted.id());
+
+        // The next lease renewal matches no row, which stops the handler long before its 60 s are up.
+        Awaitility.await("this worker to let go of the job")
+                .atMost(Duration.ofSeconds(20))
+                .until(() -> runningJobRegistry.find(submitted.id()).isEmpty());
+        assertThat(execution.stopReason()).isEqualTo(StopReason.LEASE_LOST);
+
+        JobEntity job = reload(submitted.id());
+        assertThat(job.getStatus())
+                .as("the old worker must not write any outcome for a job it no longer owns")
+                .isEqualTo(JobStatus.RUNNING);
+        assertThat(job.getWorkerId()).isEqualTo("new-owner");
+        assertThat(job.getCompletedAt()).isNull();
     }
 
     @Test
