@@ -10,14 +10,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Drains the outbox to Kafka.
  *
- * <p>Delivery is deliberately at-least-once. The publisher sends the record, waits for the
- * broker acknowledgement, then marks the row PUBLISHED — and if the process dies between
- * those two steps the row is still PENDING and will be sent again on the next pass. That
+ * <p>Delivery is deliberately at-least-once. The publisher sends a batch, waits for each
+ * broker acknowledgement, then marks that row PUBLISHED — and if the process dies between
+ * those steps the row is still PENDING and will be sent again on the next pass. That
  * duplicate is not a defect to be engineered away here; it is paid for once, cheaply, by
  * making workers idempotent (see {@code JobExecutionService}).
  *
@@ -59,9 +61,17 @@ public class OutboxPublisher {
             return 0;
         }
 
-        int published = 0;
+        // Hand over the whole batch before waiting for any of it. Waiting after every send allowed
+        // only one record in flight, which limited how many jobs per second could be announced.
+        List<CompletableFuture<?>> sent = new ArrayList<>(pending.size());
         for (OutboxEventEntity event : pending) {
-            if (publish(event)) {
+            sent.add(jobEventPublisher.send(
+                    event.getTopic(), event.getAggregateId().toString(), event.getPayload()));
+        }
+
+        int published = 0;
+        for (int i = 0; i < pending.size(); i++) {
+            if (confirm(pending.get(i), sent.get(i))) {
                 published++;
             }
         }
@@ -70,13 +80,11 @@ public class OutboxPublisher {
         return published;
     }
 
-    private boolean publish(OutboxEventEntity event) {
+    /** Marks an event published, but only once the broker has acknowledged it. */
+    private boolean confirm(OutboxEventEntity event, CompletableFuture<?> sent) {
         try {
-            jobEventPublisher.publishAndWait(
-                    event.getTopic(),
-                    event.getAggregateId().toString(),
-                    event.getPayload(),
-                    properties.getOutbox().getPublishTimeout());
+            jobEventPublisher.awaitAcknowledgement(
+                    sent, event.getTopic(), properties.getOutbox().getPublishTimeout());
 
             outboxEventRepository.markPublished(event.getId(), Instant.now());
             log.info("Job published eventType={} jobId={} topic={} outboxEventId={}",

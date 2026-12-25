@@ -4,17 +4,18 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /**
- * Thin synchronous wrapper over {@link KafkaTemplate}.
+ * Thin wrapper over {@link KafkaTemplate}.
  *
  * <p>The outbox publisher needs to know whether the broker actually accepted a record before
- * it may mark the event published, so this deliberately blocks for the acknowledgement
- * rather than firing and forgetting. It is called from the outbox polling thread, never from
- * a request thread or a Kafka consumer thread.
+ * it may mark the event published. Sending and waiting are separate steps so that it can hand
+ * over a whole batch first and then wait for all the acknowledgements together. Both are called
+ * from the outbox polling thread, never from a request thread or a Kafka consumer thread.
  */
 @Component
 public class JobEventPublisher {
@@ -26,14 +27,29 @@ public class JobEventPublisher {
     }
 
     /**
-     * Sends a record and waits for the broker acknowledgement.
+     * Hands a record to the producer without waiting for the broker.
      *
      * @param key partition key; always the job id, so every event for one job keeps its order
-     * @throws KafkaPublishException if the broker did not acknowledge within the timeout
+     * @return completes when the broker acknowledges the record, or fails if it is rejected
      */
-    public void publishAndWait(String topic, String key, String payload, Duration timeout) {
+    public CompletableFuture<?> send(String topic, String key, String payload) {
         try {
-            kafkaTemplate.send(topic, key, payload).get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+            return kafkaTemplate.send(topic, key, payload);
+        } catch (RuntimeException e) {
+            // Some problems, such as an invalid topic name, are thrown straight away. Returning them
+            // the same way as a broker error keeps one bad event from stopping the rest of the batch.
+            return CompletableFuture.failedFuture(e);
+        }
+    }
+
+    /**
+     * Waits until the broker has acknowledged a record.
+     *
+     * @throws KafkaPublishException if the record was rejected or not acknowledged in time
+     */
+    public void awaitAcknowledgement(CompletableFuture<?> sent, String topic, Duration timeout) {
+        try {
+            sent.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new KafkaPublishException("Interrupted while publishing to " + topic, e);
