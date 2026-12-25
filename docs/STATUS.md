@@ -2,7 +2,7 @@
 
 **Status:** Feature development paused; maintained for dependency and documentation updates
 **Originally written:** 2026-08-12, when the project was archived · **Last updated:** 2026-12-22
-**Build:** `./mvnw clean verify` — 121 unit + 50 integration tests, run by CI on every push
+**Build:** `./mvnw clean verify` — 123 unit + 50 integration tests, run by CI on every push
 **Runtime state at archive time:** all containers, volumes and networks destroyed; no processes remain
 
 This document is written for someone who was not involved in building TaskForge and may need to
@@ -134,8 +134,10 @@ job. It is run by hand, not in CI.
 
 Metrics, distributed tracing, structured JSON logging, Kubernetes manifests, autoscaling,
 authentication/authorisation, job priorities, cron/scheduled jobs, job dependencies, per-tenant
-quotas, admin UI, OpenAPI docs. No load testing was ever performed — behaviour under queue saturation
-is unknown.
+quotas, admin UI, OpenAPI docs.
+
+**Update (December 2026):** a [load test](LOAD_TEST.md) on one laptop measured behaviour above the limit: jobs wait longer,
+and none is lost. Longer runs and several machines are still untested.
 
 ---
 
@@ -197,7 +199,7 @@ Ports: API 8080, worker-1 8081, worker-2 8082, Postgres 5432, Redis 6379.
 Tests:
 
 ```bash
-./mvnw clean test      # 121 unit tests, no Docker needed
+./mvnw clean test      # 123 unit tests, no Docker needed
 ./mvnw clean verify    # + 50 Testcontainers integration tests, then packages
 ```
 
