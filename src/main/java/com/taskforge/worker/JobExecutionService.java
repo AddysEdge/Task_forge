@@ -113,7 +113,9 @@ public class JobExecutionService {
 
         } finally {
             runningJobRegistry.unregister(job.getId());
-            // Clear any lingering interrupt so this pooled thread is clean for the next job.
+            // Unbind first: after that no stop signal for this job can interrupt the thread, so
+            // clearing the flag really does leave it clean for the next job.
+            context.unbindExecutingThread();
             Thread.interrupted();
         }
     }
